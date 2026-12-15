@@ -1,0 +1,29 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}\usepackage{parskip}\usepackage{hyperref}\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\newcommand{\ogrenci}{Meltem Parlak (Öğrenci No: 26200980628)}
+\begin{document}
+\begin{center}
+{\large\bfseries BMM6005 Vize Ödevi: Makale Yeniden Üretimi, Öneri}\\[2pt]
+\ogrenci\quad·\quad Bilgisayarlı Görüde İleri Derin Öğrenme Yöntemleri\quad·\quad Aralık 2026
+\end{center}
+
+\textbf{Seçilen makale.} X.~Soria, Y.~Li, M.~Rouhani, A.~D.~Sappa, \emph{Tiny and Efficient Model for the Edge Detection Generalization}, ICCV Workshops 2023, s.~1356--1365, doi:10.1109/ICCVW60793.2023.00147. Kod: \url{https://github.com/xavysp/TEED} (MIT).
+
+\textbf{Yeniden üretilecek iddia (Tablo 2).} BIPED üzerinde yaklaşık 30 dakikada eğitilen 58K parametreli TEED, UDED test setinde \textbf{ODS 0.828 / OIS 0.842} elde eder ve aynı tabloda Canny'yi (\textbf{ODS 0.742 / OIS 0.743}) geçer. Seçim nedeni: tablo klasik yöntemle derin modeli aynı ölçütle karşılaştırıyor, model çok küçük olduğu için 4 saatlik GPU bütçesine sığıyor, yazarların kodu ve ağırlıkları açık.
+
+\textbf{Veri.} Eğitim: BIPED v2, 200 görüntü (Kaggle \texttt{xavysp/biped}). Test: UDED, 30 görüntü (makalenin test seti, GitHub \texttt{xavysp/UDED}); ek olarak BIPED-test (50 görüntü). Hepsi açık veri; kişisel veri yok.
+
+\textbf{Plan.}
+\begin{enumerate}
+\item \emph{Taban çizgisi:} Canny (OpenCV, $\sigma\in\{1,2\}$, eşik taraması) ve Sobel+NMS, TEED ile aynı veri ve aynı ODS/OIS/AP ölçütüyle.
+\item \emph{Yeniden üretim:} (a) yazarların yayımladığı ağırlıklarla UDED'de ölçüm (değerlendirme altyapısının doğrulanması); (b) TEED'in yazarların modeli ve kayıplarıyla, kendi eğitim döngümüzle BIPED'de sıfırdan eğitilmesi (6 epok, Adam, lr $8{\cdot}10^{-4}\!\to\!8{\cdot}10^{-5}$, yığın 8, $300{\times}300$ kesitler; iki tohum). Önceden eğitilmiş omurga kullanılmaz (TEED zaten sıfırdan eğitilir).
+\item \emph{Ablasyon:} (i) füzyon çıkışının kaybından izleme (CATS) terimlerinin çıkarılması; (ii) eğitim görüntülerinin \%25'iyle eğitim. Ek olarak hocanın önerdiği bilgi damıtma deneyi: Canny çıktısını hedef alan 4 katmanlı küçük CNN (etiketsiz), ağın Canny'den ayrıldığı yerlerin görsel ve gürültü altında incelenmesi.
+\item \emph{Web arayüzü:} Gradio + Hugging Face Spaces; yüklenen görüntü için Canny ve TEED çıktısı yan yana, görüntü saklanmaz.
+\end{enumerate}
+
+\textbf{Değerlendirme kodu.} Makale ODS/OIS'i hangi kodla hesapladığını belirtmiyor. BSDS protokolünü (NMS, inceltme, maxDist $=0.0075$ toleranslı birebir eşleştirme) Python'da yeniden uygulayıp yazarların ağırlıklarıyla doğrulayacağız; farklar raporda tartışılacak.
+
+\textbf{Bütçe ve beklenen sapmalar.} Kaggle T4 GPU, toplam $\le$4 saat eğitim. Yazarların çevrimdışı artırılmış 57.600 dosyalık eğitim kopyası dağıtılmadığından aynı artırmalar (yarım kesit, 16 açı, yansıma, gama) eğitim sırasında üretilecek; bütçe gereği epok başına iterasyon sayısı azaltılacak. Bu iki farkın ve Canny'nin makalede belirtilmeyen ayarlarının (σ, eşik) sonuca etkisi raporda ayrıca tartışılacak.
+\end{document}

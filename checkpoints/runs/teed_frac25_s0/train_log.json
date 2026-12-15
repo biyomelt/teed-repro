@@ -1,0 +1,72 @@
+{
+ "config": {
+  "run_name": "teed_frac25_s0",
+  "biped_root": null,
+  "ckpt_dir": "checkpoints/runs",
+  "seed": 0,
+  "epochs": 6,
+  "iters_per_epoch": 1850,
+  "batch_size": 8,
+  "crop": 300,
+  "lr": 0.0008,
+  "lr2": 8e-05,
+  "lr_drop_epochs": [
+   4
+  ],
+  "wd": 0.0002,
+  "fraction": 0.25,
+  "no_tracing": false,
+  "workers": 4,
+  "log_every": 200,
+  "max_minutes": 0
+ },
+ "n_params": 58910,
+ "n_train_images": 50,
+ "device": "cuda",
+ "gpu": "Tesla T4",
+ "epochs": [
+  {
+   "epoch": 0,
+   "mean_loss": 2.8464767161575524,
+   "seconds": 168.61362886428833,
+   "iters": 1850,
+   "lr": 0.0008
+  },
+  {
+   "epoch": 1,
+   "mean_loss": 2.6983706922788877,
+   "seconds": 168.5541136264801,
+   "iters": 1850,
+   "lr": 0.0008
+  },
+  {
+   "epoch": 2,
+   "mean_loss": 2.679022797829396,
+   "seconds": 168.4424114227295,
+   "iters": 1850,
+   "lr": 0.0008
+  },
+  {
+   "epoch": 3,
+   "mean_loss": 2.6702050770295633,
+   "seconds": 168.7912883758545,
+   "iters": 1850,
+   "lr": 0.0008
+  },
+  {
+   "epoch": 4,
+   "mean_loss": 2.650270935780293,
+   "seconds": 169.52179884910583,
+   "iters": 1850,
+   "lr": 8e-05
+  },
+  {
+   "epoch": 5,
+   "mean_loss": 2.6525305713189615,
+   "seconds": 166.9165313243866,
+   "iters": 1850,
+   "lr": 8e-05
+  }
+ ],
+ "train_minutes": 16.847838580608368
+}

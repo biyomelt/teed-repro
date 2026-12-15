@@ -1,0 +1,23 @@
+{
+ "config": {
+  "run_name": "distill_canny",
+  "biped_root": null,
+  "image_dir": null,
+  "ckpt_dir": "checkpoints/runs",
+  "seed": 0,
+  "iters": 3000,
+  "batch_size": 16,
+  "crop": 256,
+  "lr": 0.002,
+  "width": 16,
+  "depth": 4,
+  "canny_high": 100.0,
+  "canny_sigma": 1.0,
+  "workers": 4
+ },
+ "n_params": 5233,
+ "train_minutes": 3.0863956888516744,
+ "final_loss": 0.9659699416160583,
+ "device": "cuda",
+ "gpu": "Tesla T4"
+}

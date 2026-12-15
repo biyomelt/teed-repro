@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canny vs TEED: kenar tespiti</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6475; --line:#d9dde5; --bg:#f6f7f9; --acc:#1f4e79; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1200px; margin:0 auto; padding:24px 20px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.lead { margin:0 0 18px; color:var(--muted); max-width:860px; }
+  .controls { display:flex; flex-wrap:wrap; gap:18px 28px; align-items:end; background:#fff; border:1px solid var(--line);
+              border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+  label { font-size:13px; color:var(--muted); display:block; }
+  input[type=range] { width:200px; }
+  .val { font-variant-numeric:tabular-nums; color:var(--ink); font-weight:600; }
+  button, .file { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button.primary, .file { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .file input { display:none; }
+  .examples button { margin-right:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+  figure { margin:0; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  figcaption { font-size:13px; font-weight:600; margin-bottom:6px; }
+  figcaption span { font-weight:400; color:var(--muted); }
+  canvas { width:100%; height:auto; display:block; background:#fafafa; border-radius:4px; }
+  #status { font-size:13px; color:var(--muted); min-height:20px; margin:10px 0; }
+  footer { margin-top:22px; font-size:12.5px; color:var(--muted); }
+  footer a { color:var(--acc); }
+  .priv { display:inline-block; background:#e8f1e8; color:#24572b; border-radius:6px; padding:2px 8px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kenar tespiti: klasik Canny ile TEED</h1>
+  <p class="lead">BMM6005 vize ödevi: <em>Tiny and Efficient Edge Detector</em> (Soria ve diğ., ICCV Workshops 2023) yeniden üretimi.
+    Bir görüntü yükleyin. Solda Canny (taban çizgisi), ortada BIPED üzerinde eğitilmiş TEED, sağda Canny'yi taklit etmeyi öğrenen
+    4 katmanlı CNN (damıtma deneyi) gösterilir. <span class="priv">Görüntü bilgisayarınızdan çıkmaz: bütün hesap tarayıcıda yapılır, hiçbir yere yüklenmez ve saklanmaz.</span>
+    Kişisel veri içeren (yüz, plaka) görüntü kullanmayın.</p>
+
+  <div class="controls">
+    <div><label class="file">Görüntü seç…<input id="file" type="file" accept="image/*"></label></div>
+    <div class="examples"><label>Örnekler (UDED)</label>
+      <button data-src="examples/room.png">Oda</button><button data-src="examples/tire.png">Lastik</button><button data-src="examples/elephant.png">Fil</button></div>
+    <div><label>Canny: Gauss σ = <span class="val" id="sv">1.0</span></label><input id="sigma" type="range" min="0" max="3" step="0.25" value="1"></div>
+    <div><label>Canny: yüksek eşik = <span class="val" id="hv">100</span> (alçak = 0.4 × yüksek)</label><input id="high" type="range" min="10" max="400" step="5" value="100"></div>
+  </div>
+
+  <div id="status">Modeller yükleniyor…</div>
+  <div class="grid">
+    <figure><figcaption>Girdi</figcaption><canvas id="cIn"></canvas></figure>
+    <figure><figcaption>Canny <span>(taban çizgisi)</span></figcaption><canvas id="cCanny"></canvas></figure>
+    <figure><figcaption id="teedCap">TEED</figcaption><canvas id="cTeed"></canvas></figure>
+    <figure id="studFig"><figcaption>Damıtılmış 4 katmanlı CNN <span>(Canny öğrencisi)</span></figcaption><canvas id="cStud"></canvas></figure>
+  </div>
+
+  <footer>
+    Çıkarım <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> (WebAssembly) ile, Canny ise bu sayfadaki JavaScript uygulamasıyla
+    (Gauss → Sobel → NMS → histerezis; OpenCV ile aynı adımlar) yapılır. TEED modeli ve yazarların ağırlıkları:
+    <a href="https://github.com/xavysp/TEED">xavysp/TEED</a> (MIT). Kod ve rapor: <a id="repo" href="https://github.com/biyomelt/teed-repro">GitHub deposu</a>.
+    Örnek görüntüler UDED test setinden. Model girdisi en uzun kenarı 1024 pikseli geçmeyecek şekilde küçültülür.
+  </footer>
+</main>
+
+<script src="ort/ort.wasm.min.js"></script>
+<script>
+"use strict";
+ort.env.wasm.wasmPaths = new URL("ort/", location.href).href;
+ort.env.wasm.numThreads = 1;              // no SharedArrayBuffer needed on a static host
+const MEAN_BGR = [103.939, 116.779, 123.68];
+const MAX_SIDE = 1024;
+let teed = null, student = null, info = {}, srcImg = null, busy = false;
+const $ = id => document.getElementById(id);
+const status = t => { $("status").textContent = t; };
+
+async function init() {
+  try {
+    info = await (await fetch("models/info.json")).json();
+  } catch (e) { info = {}; }
+  $("teedCap").innerHTML = "TEED <span>(" + (info.teed_label || "BIPED'de eğitilmiş") + ")</span>";
+  teed = await ort.InferenceSession.create("models/teed.onnx", { executionProviders: ["wasm"] });
+  try { student = await ort.InferenceSession.create("models/student.onnx", { executionProviders: ["wasm"] }); }
+  catch (e) { student = null; $("studFig").style.display = "none"; }
+  status("Hazır. Bir görüntü seçin ya da bir örneğe tıklayın.");
+  loadUrl("examples/room.png");
+}
+
+function loadUrl(url) {
+  const im = new Image();
+  im.crossOrigin = "anonymous";   // examples may be served from a CDN (Hugging Face LFS)
+  im.onload = () => { srcImg = im; runAll(); };
+  im.src = url;
+}
+$("file").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);         // local object URL: the file never leaves the browser
+  const im = new Image();
+  im.onload = () => { URL.revokeObjectURL(url); srcImg = im; runAll(); };
+  im.src = url;
+});
+document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => loadUrl(b.dataset.src)));
+$("sigma").addEventListener("input", () => { $("sv").textContent = (+$("sigma").value).toFixed(2).replace(/0$/, ""); runCanny(); });
+$("high").addEventListener("input", () => { $("hv").textContent = $("high").value; runCanny(); });
+
+function drawScaled(img, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d"); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+function workSize(img) {
+  const s = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+  return [Math.round(img.naturalWidth * s), Math.round(img.naturalHeight * s)];
+}
+function showGray(canvasId, arr, w, h, invert) {   // arr: Float32 [0,1] or Uint8 0/255
+  const c = $(canvasId); c.width = w; c.height = h;
+  const ctx = c.getContext("2d"); const id = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    let v = arr[i] <= 1.0001 && !(arr instanceof Uint8Array) ? arr[i] * 255 : arr[i];
+    if (invert) v = 255 - v;
+    id.data[4 * i] = id.data[4 * i + 1] = id.data[4 * i + 2] = v; id.data[4 * i + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+}
+
+// ---------------------------------------------------------------- Canny (JS) ----
+function gaussKernel(sigma) {
+  const r = Math.max(1, Math.round(3 * sigma)); const k = new Float32Array(2 * r + 1); let s = 0;
+  for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma)); s += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= s; return k;
+}
+function blur(src, w, h, sigma) {
+  if (sigma <= 0) return src;
+  const k = gaussKernel(sigma), r = (k.length - 1) / 2, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  const cl = (v, m) => v < 0 ? -v : (v >= m ? 2 * m - v - 2 : v);      // reflect101 border (OpenCV default)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0; for (let j = -r; j <= r; j++) s += k[j + r] * src[y * w + cl(x + j, w)]; tmp[y * w + x] = s; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s = 0; for (let j = -r; j <= r; j++) s += k[j + r] * tmp[cl(y + j, h) * w + x]; out[y * w + x] = Math.round(s); }
+  return out;
+}
+function canny(rgba, w, h, sigma, high) {
+  const low = 0.4 * high, g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = Math.round(0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]);
+  const b = blur(g, w, h, sigma), mag = new Float32Array(w * h), dir = new Uint8Array(w * h);
+  const at = (x, y) => b[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const gx = (at(x+1,y-1) + 2*at(x+1,y) + at(x+1,y+1)) - (at(x-1,y-1) + 2*at(x-1,y) + at(x-1,y+1));
+    const gy = (at(x-1,y+1) + 2*at(x,y+1) + at(x+1,y+1)) - (at(x-1,y-1) + 2*at(x,y-1) + at(x+1,y-1));
+    mag[y * w + x] = Math.hypot(gx, gy);
+    let a = Math.atan2(gy, gx) * 180 / Math.PI; if (a < 0) a += 180;
+    dir[y * w + x] = a < 22.5 || a >= 157.5 ? 0 : a < 67.5 ? 1 : a < 112.5 ? 2 : 3;
+  }
+  const nms = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, m = mag[i]; let a, c;
+    switch (dir[i]) { case 0: a = mag[i-1]; c = mag[i+1]; break; case 1: a = mag[i-w-1]; c = mag[i+w+1]; break;
+                      case 2: a = mag[i-w]; c = mag[i+w]; break; default: a = mag[i-w+1]; c = mag[i+w-1]; }
+    if (m > a && m >= c) nms[i] = m;
+  }
+  const out = new Uint8Array(w * h), stack = [];
+  for (let i = 0; i < w * h; i++) if (nms[i] > high) { out[i] = 255; stack.push(i); }
+  while (stack.length) {
+    const i = stack.pop(), x = i % w, y = (i / w) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = yy * w + xx; if (!out[j] && nms[j] > low) { out[j] = 255; stack.push(j); }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- networks ----
+function bgrTensor(id, w, h, mean, scale) {
+  const n = w * h, d = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) {
+    const r = id.data[4 * i], g = id.data[4 * i + 1], b = id.data[4 * i + 2];
+    d[i] = (b - mean[0]) * scale; d[n + i] = (g - mean[1]) * scale; d[2 * n + i] = (r - mean[2]) * scale;
+  }
+  return new ort.Tensor("float32", d, [1, 3, h, w]);
+}
+function resizeGray(arr, w, h, W, H) {   // bilinear, float
+  const out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const fx = Math.min(w - 1, Math.max(0, (x + 0.5) * w / W - 0.5)), fy = Math.min(h - 1, Math.max(0, (y + 0.5) * h / H - 0.5));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
+    out[y * W + x] = (1 - ay) * ((1 - ax) * arr[y0 * w + x0] + ax * arr[y0 * w + x1]) + ay * ((1 - ax) * arr[y1 * w + x0] + ax * arr[y1 * w + x1]);
+  }
+  return out;
+}
+async function runTeed(w, h) {
+  // authors' test-time rule: x1.5 if a side < 512, then a multiple of 8
+  let tw = w, th = h;
+  if (w < 512 || h < 512) { tw = Math.round(w * 1.5); th = Math.round(h * 1.5); }
+  if (tw % 8) tw = (Math.floor(tw / 8) + 1) * 8; if (th % 8) th = (Math.floor(th / 8) + 1) * 8;
+  const id = drawScaled(srcImg, tw, th);
+  const out = await teed.run({ input: bgrTensor(id, tw, th, MEAN_BGR, 1) });
+  const p = out.prob.data; let mn = Infinity, mx = -Infinity;
+  for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; }
+  const q = new Float32Array(p.length); for (let i = 0; i < p.length; i++) q[i] = (p[i] - mn) / Math.max(1e-12, mx - mn);
+  return resizeGray(q, tw, th, w, h);
+}
+async function runStudent(id, w, h) {
+  const out = await student.run({ input: bgrTensor(id, w, h, [0, 0, 0], 1 / 255) });
+  return out.prob.data;
+}
+
+let lastWork = null;
+function runCanny() {
+  if (!lastWork) return;
+  const [id, w, h] = lastWork;
+  showGray("cCanny", canny(id.data, w, h, +$("sigma").value, +$("high").value), w, h, true);
+}
+async function runAll() {
+  if (!srcImg || !teed || busy) return; busy = true;
+  try {
+    const [w, h] = workSize(srcImg);
+    const id = drawScaled(srcImg, w, h); lastWork = [id, w, h];
+    const ci = $("cIn"); ci.width = w; ci.height = h; ci.getContext("2d").putImageData(id, 0, 0);
+    status(`İşleniyor (${w}×${h})…`);
+    await new Promise(r => setTimeout(r, 20));
+    const t0 = performance.now(); runCanny(); const t1 = performance.now();
+    showGray("cTeed", await runTeed(w, h), w, h, true); const t2 = performance.now();
+    if (student) showGray("cStud", await runStudent(id, w, h), w, h, true);
+    const t3 = performance.now();
+    status(`${w}×${h} piksel. Süre: Canny ${(t1 - t0).toFixed(0)} ms, TEED ${(t2 - t1).toFixed(0)} ms` +
+           (student ? `, öğrenci CNN ${(t3 - t2).toFixed(0)} ms` : "") + " (bu bilgisayarın CPU'sunda).");
+  } catch (e) { status("Hata: " + e.message); console.error(e); }
+  busy = false;
+}
+init().catch(e => { status("Model yüklenemedi: " + e.message); console.error(e); });
+</script>
+</body>
+</html>
