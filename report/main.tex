@@ -1,0 +1,173 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+\usepackage[pagenumbers]{cvpr}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx,booktabs,amsmath,amssymb,multirow,xcolor}
+\usepackage{textcomp}
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+\renewcommand{\figurename}{Şekil}
+\renewcommand{\tablename}{Tablo}
+\renewcommand{\refname}{Kaynaklar}
+\renewcommand{\abstractname}{Özet}
+\input{numbers}
+\input{results_text}
+\def\confName{BMM6005}
+\def\confYear{2026}
+
+\title{TEED'i Yeniden Üretmek: 58K Parametreli Bir Kenar Dedektörü\\Canny'yi Gerçekten Geçiyor mu?}
+\author{Meltem Parlak (26200980628)\\
+Bilgisayarlı Görüde İleri Derin Öğrenme Yöntemleri (BMM6005) · Vize ödevi\\
+{\tt\small kod: GitHub deposu · arayüz: Hugging Face Spaces (bağlantılar README'de)}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Soria ve diğ.~\cite{soria2023teed} BIPED üzerinde yaklaşık 30 dakikada eğitilen 58K parametreli TEED modelinin UDED test setinde ODS 0.828 / OIS 0.842 elde ettiğini ve aynı ölçüt altında Canny'yi (0.742 / 0.743) geçtiğini bildirir (Tablo~2). Bu çalışmada bu iddiayı kısıtlı bir bütçeyle \ifretrain(tek Kaggle GPU'su, toplam eğitim \TrainTotalMin~dk) \fi yeniden ürettik. Makale değerlendirme kodunu belirtmediği için BSDS protokolünü Python'da yeniden yazdık; yazarların ağırlıklarıyla bu kod UDED'de ODS \UdedTeedAuthorsOds{} / OIS \UdedTeedAuthorsOis{} verdi, yani ölçüm altyapısı makaleyle örtüşüyor. \ifretrain TEED'i yazarların modeli ve kayıplarıyla sıfırdan eğittiğimizde iki tohumun ortalaması ODS \UdedTeedmeanOds{} / OIS \UdedTeedmeanOis{} oldu. \fi{} Canny tarafında ise sonuç ayara çok duyarlı: eşik taramalı Canny ($\sigma{=}1$) ODS \UdedCannySoneOds{} ile makaledeki Canny satırını \emph{geçiyor}, bu da makaledeki farkın bir kısmının Canny'nin belirtilmeyen ayarlarından geldiğini düşündürüyor. \ifretrain Ablasyonlarda füzyon kaybındaki izleme terimlerinin ve eğitim verisinin etkisini ölçtük; ayrıca \else Ablasyon olarak \fi Canny'yi 4 katmanlı bir CNN'e damıtarak ağın Canny'den gürültü ve doku bölgelerinde ayrıldığını gösterdik.
+\end{abstract}
+
+%-------------------------------------------------------------------------
+\section{Giriş: iddia ve neden bu iddia}
+\label{sec:intro}
+
+Kenar tespiti, klasik görüde Canny~\cite{canny1986} gibi elle tasarlanmış operatörlerle, derin öğrenmede ise HED~\cite{xie2015hed} ile başlayan ve milyonlarca parametreye ulaşan ağlarla çözülür. TEED~\cite{soria2023teed} bu eğilimin tersine 58K parametreyle yarışır sonuç iddia eder. Yeniden üretmek için makalenin \textbf{Tablo~2}'sini seçtik: BIPED üzerinde eğitilip UDED'de test edilen modeller arasında TEED \textbf{ODS 0.828 / OIS 0.842} ile en iyi sonucu verir, \textbf{Canny ise 0.742 / 0.743} ile en alttadır.
+
+Bu satırı seçmemizin üç nedeni var. (i) Tablo klasik yöntemle derin modeli aynı ölçütle karşılaştırıyor; ödevin istediği karşılaştırma doğrudan makalenin içinde. (ii) Model küçük ve yazarların kodu ile ağırlıkları açık; bu, \emph{değerlendirmenin} ve \emph{eğitimin} yeniden üretimini birbirinden ayırmamızı sağlıyor. (iii) UDED yalnız 30 görüntüden oluşuyor; bu küçüklük sapma analizini zorlaştıran bir risk olduğu için \ifretrain sonuçları ek olarak BIPED-test (50 görüntü) üzerinde de raporladık.\else sonuçların BIPED-test (50 görüntü) üzerinde de raporlanması planlandı.\fi{}
+
+Katkılarımız: BSDS protokolünün doğrulanmış, açık bir Python uyarlaması; \ifretrain iddianın iki aşamalı (ağırlıklarla ve sıfırdan eğitimle) yeniden üretimi\else iddianın yazarların ağırlıklarıyla yeniden üretimi\fi{}; Canny satırının ayar duyarlılığının ölçülmesi; \ifretrain iki ablasyon, \fi{}bir damıtma deneyi ve gürültüye dayanıklılık karşılaştırması.
+
+%-------------------------------------------------------------------------
+\section{Deney kurulumu}
+\label{sec:setup}
+
+\paragraph{Model ve kayıplar.} TEED'in mimarisi (üç blok, USNet yukarı örnekleme, Double-Fusion) ve kayıpları yazarların deposundan değiştirilmeden alındı~\cite{soria2023teed}. Üç yan çıkış ağırlıklı ikili çapraz entropiyle ($w{=}1.1, 0.7, 1.1$), füzyon çıkışı ise CATS'ten~\cite{huan2022cats} gelen izleme kaybıyla (doku ve sınır katsayıları 0.01 ve 3.0) eğitilir. Parametre sayısı \ParamsTeed{} olarak ölçüldü.
+
+\paragraph{Veri ve ön işleme.} Eğitim: BIPED v2~\cite{soria2020dexined}, 200 görüntü ($1280{\times}720$). Yazarlar eğitimi çevrimdışı artırılmış bir kopyayla yapıyor: her görüntüden üç kesit (tamamı, sol ve sağ yarı), 16 açı, yatay yansıma ve iki gama değeri, toplam 57.600 dosya. Bu kopya dağıtılmadığı için aynı artırmaları eğitim sırasında rastgele ürettik; döndürmeden sonra kesitler yalnız geçerli bölgeden alındı. Etiketler yazarlardaki gibi işlendi ($y/255$, $y{>}0.1$ ise $+0.2$, $[0,1]$'e kırpma). Girdiden BIPED BGR ortalaması çıkarıldı. Test sırasında yazarların kuralı izlendi: kenarı 512'den küçük görüntüler $1.5$ kat büyütülür, boyut 8'in katına getirilir, füzyon çıkışı görüntü başına min--maks normalize edilip özgün boyuta döndürülür.
+
+\paragraph{Hiperparametreler.} Adam, öğrenme oranı $8{\cdot}10^{-4}$, beşinci epoktan itibaren $8{\cdot}10^{-5}$, ağırlık sönümü $2{\cdot}10^{-4}$, yığın 8, $300{\times}300$ kesit, 6 epok (makale 6.~epok modelini raporluyor, yazarların yayımladığı ağırlık da budur). Yazarların epoğu $57{.}600/8 = 7200$ iterasyondur. \ifretrain Bütçe nedeniyle bir hız ölçümüyle epok başına \ItersPerEpoch{} iterasyonda (yazarların \%\ScheduleShare'i) sabitledik; bütün eğitimler bu takvimi kullandı. Tohumlar 0 ve 1; ortam \GpuName, PyTorch \TorchVersion, OpenCV \OpencvVersion{} (\texttt{results/env.json}).\else \INTERIMSCHEDULE\fi
+
+\paragraph{Taban çizgileri.} Canny OpenCV ile gri görüntü üzerinde, Gauss yumuşatması $\sigma{\in}\{1,2\}$, L2 gradyan ve alçak eşik $=0.4\times$yüksek eşik ile çalıştırıldı. ODS/OIS bir eşik taraması gerektirdiği için 99 yüksek eşik ($H{=}5\ldots495$) tek bir haritaya kodlandı: piksel, kenar olduğu en büyük $H$ indeksini taşır; değerlendirmenin $t_k$ eşiği tam olarak Canny($H_k$) çıktısını verir. Canny zaten tek piksel kalınlığında olduğu için NMS uygulanmadı. Sobel taban çizgisi gradyan büyüklüğünün NMS'li hâlidir.
+
+\paragraph{Değerlendirme kodu.} Makale ODS/OIS'in hangi kodla hesaplandığını yazmıyor. Alandaki standart, BSDS benchmark'ı~\cite{martin2004,arbelaez2011bsds} ve Dollár'ın araç kutusundaki \texttt{edgesEvalDir}'dir~\cite{dollar2015se}. Bunu Python'da yeniden uyguladık (\texttt{src/evaluate.py}): \texttt{edgesNmsMex} ile aynı NMS, 99 eşik, her eşikte inceltme, köşegenin \%0.75'i toleransla birebir eşleştirme. Resmî kod eşleştirmeyi eşleşmeyen piksele yüksek ceza veren bir atama problemi olarak çözer; bu cezanın yapısı gereği en iyi çözüm en çok eşleşmeyi verendir, bu yüzden aynı sayıyı Hopcroft--Karp~\cite{hopcroft1973} ile bulduk. Hazır \texttt{pyEdgeEval} paketi kullandığımız Python sürümünde derlenemedi.
+
+\paragraph{Harcanan süre.} Tablo~\ref{tab:timing} her eğitimin süresini verir. Toplam eğitim \TrainTotalMin~dk ile 4 saatlik bütçenin içindedir. Değerlendirme CPU'da yapıldı ve bu toplama dahil değildir.
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{tables/timing}}
+\caption{Eğitim süreleri (\GpuName). Yazarlar TEED için 3090 GPU'da $\sim$30 dk bildiriyor.}
+\label{tab:timing}
+\end{table}
+
+%-------------------------------------------------------------------------
+\section{Sonuçlar}
+\label{sec:results}
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{tables/claim_uded}}
+\caption{\textbf{İddia: UDED (30 görüntü).} Makale satırları Tablo~2'den kopyalandı; diğer bütün satırlar bizim çalıştırmamız ve bizim değerlendirme kodumuzla. $\Delta$: makaledeki ilgili satıra göre fark.}
+\label{tab:claim}
+\end{table}
+
+\paragraph{Değerlendirme altyapısı doğrulandı.} Yazarların ağırlıklarıyla bizim kodumuz ODS \UdedTeedAuthorsOds{} / OIS \UdedTeedAuthorsOis{} veriyor (Tablo~\ref{tab:claim}); makale 0.828 / 0.842 bildiriyor. Bu yakınlık, sonraki farkların ölçüm kodundan değil eğitimden ve taban çizgisi ayarlarından geldiğini gösteren temel kontrolümüzdür.
+
+\paragraph{Sıfırdan eğitim.} \ifretrain Kendi eğitimimizle TEED UDED'de ODS \UdedTeedSzeroOds{} (tohum 0) ve \UdedTeedSoneOds{} (tohum 1) verdi. Ortalama \UdedTeedmeanOds{}, tohumlar arası yarı açıklık $\pm$\UdedTeedhalfrangeOds. \fi \RESULTTEXTA
+
+\paragraph{Canny satırı.} Eşik taramalı Canny ($\sigma{=}1$) ODS \UdedCannySoneOds{} / OIS \UdedCannySoneOis{} ile makaledeki Canny değerinin (0.742 / 0.743) belirgin biçimde üstünde. Makalede Canny'nin OIS'inin ODS'ye neredeyse eşit olması, tek bir sabit eşikle üretilmiş ikili bir haritanın değerlendirildiğini düşündürüyor: ikili haritada eşik taraması anlamsızdır ve ODS ile OIS aynı sayıya iner. Bunu sınamak için sabit $H{=}100$ ile tek bir Canny çıktısını değerlendirdik: F $=$ \UdedCannyFixedF{} (Tablo~\ref{tab:claim}). \RESULTTEXTB
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.92\linewidth]{figs/pr_uded.pdf}
+\caption{UDED kesinlik--duyarlılık eğrileri (köşeli parantezde ODS). Gri eğriler eş-F çizgileridir.}
+\label{fig:pr}
+\end{figure}
+
+\ifretrain
+\begin{table}[t]\centering\small
+\input{tables/biped_test}
+\caption{BIPED-test (50 görüntü, eğitim dağılımıyla aynı). Makale bu set için TEED sonucu vermiyor.}
+\label{tab:biped}
+\end{table}
+
+\paragraph{BIPED-test.} Tablo~\ref{tab:biped}, eğitim dağılımından gelen 50 görüntüde aynı karşılaştırmayı verir: yazarların ağırlıkları ODS \BipedTeedAuthorsOds, bizim modelimiz \BipedTeedSzeroOds, Canny ($\sigma{=}1$) \BipedCannySoneOds. \RESULTTEXTC
+
+\fi
+\begin{figure*}[t]\centering
+\includegraphics[width=\linewidth]{figs/qualitative_uded.png}
+\caption{UDED örnekleri. Her yöntemin haritası kendi ODS eşiğinde ikili hâle getirildi (CNN çıktılarına NMS uygulandı).}
+\label{fig:qual}
+\end{figure*}
+
+%-------------------------------------------------------------------------
+\section{Ablasyon}
+\label{sec:ablation}
+
+\ifretrain
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{tables/ablation}}
+\caption{Ablasyon (tohum 0, aynı takvim). Parantez içinde tam modele göre fark.}
+\label{tab:ablation}
+\end{table}
+
+Her ablasyonda tam model (tohum 0) ile tek bir değişken farklı olan bir eğitimi karşılaştırdık; takvim, tohum ve veri sırası aynıdır.
+
+\paragraph{İzleme kaybı.} Füzyon çıkışının kaybından CATS'in doku ve sınır terimlerini çıkardık (geriye sınıf dengeli ikili çapraz entropi kalıyor). UDED ODS farkı \UdedTeedNotraceSzeroDeltaOds, BIPED-test ODS farkı \BipedTeedNotraceSzeroDeltaOds{} (Tablo~\ref{tab:ablation}). \RESULTTEXTD
+
+\paragraph{Eğitim verisinin \%25'i.} Aynı iterasyon sayısıyla 200 yerine 50 eğitim görüntüsü kullandık. UDED ODS farkı \UdedTeedFractwentyfiveSzeroDeltaOds, BIPED-test farkı \BipedTeedFractwentyfiveSzeroDeltaOds. \RESULTTEXTE
+
+\else
+\INTERIMABLATION
+
+\fi
+\paragraph{Canny'nin damıtılması.} Hocanın önerdiği deneyde 3$\times$3 konvolüsyonlu, 4 katmanlı, \ParamsDistillCanny{} parametreli bir CNN'i, \DISTILLDATA{} rastgele kesitlerinde Canny ($\sigma{=}1$, $H{=}100$) çıktısını taklit edecek şekilde eğittik~\cite{hinton2015distill}; hiçbir kenar etiketi kullanılmadı. Öğrenci, öğretmeni UDED'de ODS \UdedStudentVsTeacherOds{} ile taklit ediyor (öğretmen haritası referans alınarak). Gerçek etiketlere göre ODS \UdedStudentOds; aynı ayardaki öğretmen Canny'nin F değeri \UdedTeacherF{} (Tablo~\ref{tab:distill}). \RESULTTEXTF
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{tables/distill}}
+\caption{Damıtma. ``GT'': gerçek etiketlere göre; ``Canny öğretmen'': öğretmenin ikili haritası referans alınarak (taklit başarısı).}
+\label{tab:distill}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{figs/distill_diff.png}
+\caption{Öğrencinin Canny'den ayrıldığı yerler (UDED). Kırmızı: yalnız Canny'nin bulduğu, mavi: yalnız öğrencinin bulduğu kenar pikselleri.}
+\label{fig:distill}
+\end{figure}
+
+\paragraph{Gürültü.} Ağın Canny'den nerede ayrıldığını sayısal olarak da görmek için UDED görüntülerine Gauss gürültüsü ($\sigma_n{=}10, 25$; 0--255 ölçeği, sabit tohum) ekledik (Tablo~\ref{tab:noise}). \RESULTTEXTG
+
+\begin{table}[t]\centering\small
+\resizebox{\linewidth}{!}{\input{tables/noise}}
+\caption{Gauss gürültüsü altında UDED ODS.}
+\label{tab:noise}
+\end{table}
+
+%-------------------------------------------------------------------------
+\section{Sapmalar ve olası nedenleri}
+\label{sec:deviations}
+
+\RESULTTEXTH
+
+\paragraph{Makalede eksik ya da belirsiz bırakılan ayrıntılar.}
+\begin{itemize}\setlength\itemsep{0pt}
+\item \emph{Değerlendirme kodu ve toleransı:} ODS/OIS'in hangi kodla, hangi maxDist ile ve NMS'nin hangi parametrelerle hesaplandığı yazılmıyor (yalnız NMS sonrası haritaların kullanıldığı belirtiliyor).
+\item \emph{Canny ayarları:} $\sigma$, eşikler ve eşik taraması yapılıp yapılmadığı belirtilmiyor; OIS$\approx$ODS sabit bir ikili harita kullanıldığını düşündürüyor.
+\item \emph{Veri artırma:} Metin LDC'nin~\cite{soria2022ldc} artırmasına atıf veriyor; ayrıntıları ancak depodaki dosya listesinden (3 kesit $\times$ 16 açı $\times$ 2 yansıma $\times$ 3 gama) çıkarılabiliyor. Gama değerlerinin tanımı ve döndürme sonrası kırpma kuralı yok.
+\item \emph{Model seçimi:} 6.~epok raporlanıyor ama toplam epok sayısı ve modelin doğrulama yapılmadan mı seçildiği belirtilmiyor; yazarların kodu her epok sonunda test seti üzerinde doğrulama yapıyor.
+\item \emph{Test ön işlemi:} 512'den küçük görüntülerin $1.5$ kat büyütülmesi ve görüntü başına min--maks normalizasyonu yalnız kodda var; ikincisi ortak eşik kullanan ODS'yi etkiler.
+\item \emph{Kayıp ağırlıkları:} Metindeki denklem ağırlıksız toplam veriyor; kod yan çıkışlar için $1.1, 0.7, 1.1$ ve CATS için $(0.01, 3.0)$ kullanıyor.
+\end{itemize}
+
+%-------------------------------------------------------------------------
+\section{Sonuç}
+
+\RESULTTEXTI
+
+\paragraph{Yapay zekâ kullanım beyanı.}
+Claude (Anthropic, Claude Code ortamı) şu işler için kullanıldı: makalenin ve yazarların kodunun okunup deney planının çıkarılması; değerlendirme kodunun (\texttt{src/evaluate.py}), veri yükleyici ve artırmanın, eğitim döngüsünün, taban çizgilerinin, damıtma deneyinin, tablo/şekil üreticisinin, Kaggle notebook'unun ve Gradio arayüzünün ilk taslakları; hata ayıklama (ör. OpenCV ile çok süreçli çalışmada kilitlenme ve eşleştirmenin hızlandırılması); README'nin ve bu raporun taslağı. \RUNSTATEMENT{} Tablolardaki bütün sayılar çalıştırmaların ürettiği dosyalardan \texttt{src/make\_tables.py} ile otomatik aktarıldı, hiçbiri elle yazılmadı ya da düzeltilmedi. Kaynakların künyeleri Crossref ve yayıncı sayfalarından doğrulandı. Kodun ve metnin tamamından ben sorumluyum.
+
+{\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{refs}
+}
+
+\end{document}

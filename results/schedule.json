@@ -1,0 +1,7 @@
+{
+ "iters_per_epoch": 1850,
+ "measured_iters_per_sec": 9.358874877907219,
+ "epochs": 6,
+ "authors_iters_per_epoch": 7200,
+ "minutes_per_run_target": 20.0
+}

@@ -1,0 +1,146 @@
+{
+ "eval_canny_s1_UDED": {
+  "seconds": 89.5,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s2_UDED": {
+  "seconds": 51.8,
+  "kind": "cpu-eval"
+ },
+ "eval_sobel_s1_UDED": {
+  "seconds": 72.2,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s1_BIPED": {
+  "seconds": 806.0,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s2_BIPED": {
+  "seconds": 426.6,
+  "kind": "cpu-eval"
+ },
+ "eval_sobel_s1_BIPED": {
+  "seconds": 636.4,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_authors_UDED": {
+  "seconds": 100.0,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_authors_BIPED": {
+  "seconds": 1122.8,
+  "kind": "cpu-eval"
+ },
+ "train_speedtest": {
+  "seconds": 16.0,
+  "kind": "gpu-train"
+ },
+ "train_teed_s0": {
+  "seconds": 1014.0,
+  "kind": "gpu-train"
+ },
+ "eval_teed_s0_UDED": {
+  "seconds": 104.1,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_s0_BIPED": {
+  "seconds": 1209.8,
+  "kind": "cpu-eval"
+ },
+ "train_distill_canny": {
+  "seconds": 190.5,
+  "kind": "gpu-train"
+ },
+ "eval_student_UDED": {
+  "seconds": 151.3,
+  "kind": "cpu-eval"
+ },
+ "eval_student_vs_teacher_UDED": {
+  "seconds": 168.8,
+  "kind": "cpu-eval"
+ },
+ "eval_student_BIPED": {
+  "seconds": 1621.6,
+  "kind": "cpu-eval"
+ },
+ "eval_student_vs_teacher_BIPED": {
+  "seconds": 2045.5,
+  "kind": "cpu-eval"
+ },
+ "train_teed_notrace_s0": {
+  "seconds": 1002.5,
+  "kind": "gpu-train"
+ },
+ "eval_teed_notrace_s0_UDED": {
+  "seconds": 109.4,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_notrace_s0_BIPED": {
+  "seconds": 1212.7,
+  "kind": "cpu-eval"
+ },
+ "train_teed_frac25_s0": {
+  "seconds": 1015.5,
+  "kind": "gpu-train"
+ },
+ "eval_teed_frac25_s0_UDED": {
+  "seconds": 103.3,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_frac25_s0_BIPED": {
+  "seconds": 1243.8,
+  "kind": "cpu-eval"
+ },
+ "train_teed_s1": {
+  "seconds": 1016.7,
+  "kind": "gpu-train"
+ },
+ "eval_teed_s1_UDED": {
+  "seconds": 100.4,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_s1_BIPED": {
+  "seconds": 1179.9,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s1_n10_UDED": {
+  "seconds": 87.6,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s2_n10_UDED": {
+  "seconds": 50.8,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_authors_n10_UDED": {
+  "seconds": 99.3,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_s0_n10_UDED": {
+  "seconds": 94.5,
+  "kind": "cpu-eval"
+ },
+ "eval_student_n10_UDED": {
+  "seconds": 148.5,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s1_n25_UDED": {
+  "seconds": 96.3,
+  "kind": "cpu-eval"
+ },
+ "eval_canny_s2_n25_UDED": {
+  "seconds": 52.1,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_authors_n25_UDED": {
+  "seconds": 120.7,
+  "kind": "cpu-eval"
+ },
+ "eval_teed_s0_n25_UDED": {
+  "seconds": 91.8,
+  "kind": "cpu-eval"
+ },
+ "eval_student_n25_UDED": {
+  "seconds": 184.9,
+  "kind": "cpu-eval"
+ }
+}
