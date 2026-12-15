@@ -1,0 +1,18 @@
+data/
+outputs/
+checkpoints/runs/
+__pycache__/
+*.pyc
+report/*.aux
+report/*.log
+report/*.out
+report/*.blg
+report/*.bbl
+# model weights are not distributed (course rule); see README
+*.pth
+*.onnx
+report/*.fls
+report/*.fdb_latexmk
+report/*.brf
+proposal/*.aux
+proposal/*.log
